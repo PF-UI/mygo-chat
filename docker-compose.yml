@@ -1,0 +1,65 @@
+version: "3.9"
+
+services:
+  mysql:
+    image: mysql:8.4
+    command: --default-authentication-plugin=mysql_native_password
+    environment:
+      MYSQL_DATABASE: mygo
+      MYSQL_USER: chat
+      MYSQL_PASSWORD: chat
+      MYSQL_ROOT_PASSWORD: chat
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./db/migrations/mysql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u chat -pchat"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes", "--notify-keyspace-events", "Ex"]
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    env_file:
+      - env.example
+    environment:
+      - CHAT_REDIS_ADDR=redis:6379
+      - CHAT_DATABASE_DRIVER=mysql
+      - CHAT_DATABASE_URL=chat:chat@tcp(mysql:3306)/mygo?parseTime=true&loc=Local
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      - redis
+
+  ws:
+    build:
+      context: .
+      dockerfile: Dockerfile.ws
+    env_file:
+      - env.example
+    environment:
+      - CHAT_REDIS_ADDR=redis:6379
+      - CHAT_DATABASE_DRIVER=mysql
+      - CHAT_DATABASE_URL=chat:chat@tcp(mysql:3306)/mygo?parseTime=true&loc=Local
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      - redis
+
+volumes:
+  mysql-data:
+
